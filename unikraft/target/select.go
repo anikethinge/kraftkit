@@ -16,16 +16,23 @@ import (
 // Select is a utility method used in a CLI context to prompt the user
 // for a specific application's
 func Select(targets []Target) (Target, error) {
-	if len(targets) == 0 {
+	nonNil := make([]Target, 0, len(targets))
+	for _, t := range targets {
+		if t != nil {
+			nonNil = append(nonNil, t)
+		}
+	}
+
+	if len(nonNil) == 0 {
 		return nil, fmt.Errorf("no targets to select from")
 	}
 
-	if len(targets) == 1 {
-		return targets[0], nil
+	if len(nonNil) == 1 {
+		return nonNil[0], nil
 	}
 
-	names := make([]string, 0, len(targets))
-	for _, t := range targets {
+	names := make([]string, 0, len(nonNil))
+	for _, t := range nonNil {
 		names = append(names, fmt.Sprintf(
 			"%s (%s)",
 			t.Name(),
@@ -43,7 +50,7 @@ func Select(targets []Target) (Target, error) {
 		return nil, err
 	}
 
-	for _, t := range targets {
+	for _, t := range nonNil {
 		if fmt.Sprintf("%s (%s)", t.Name(), TargetPlatArchName(t)) == result {
 			return t, nil
 		}
@@ -76,45 +83,48 @@ func Filter(targets []Target, arch, plat, targ string) []Target {
 				return false
 			}
 			split := strings.Split(targ, "/")
-			if len(split) != 2 {
+			if len(split) != 2 || split[0] == "" || split[1] == "" {
 				return false
 			}
-			return len(targ) > 0 && len(plat) == 0 && len(arch) == 0 && t.Platform().Name() == split[0] && split[1] == t.Architecture().Name()
+			return len(targ) > 0 && len(plat) == 0 && len(arch) == 0 && targetPlatName(t) == split[0] && split[1] == targetArchName(t)
 		},
 
 		// If only `arch` is supplied and the target's arch matches
 		func(t Target, arch, plat, targ string) bool {
-			return len(targ) == 0 && len(plat) == 0 && len(arch) > 0 && t.Architecture().Name() == arch
+			return len(targ) == 0 && len(plat) == 0 && len(arch) > 0 && targetArchName(t) == arch
 		},
 
 		// If only `plat` is supplied and the target's platform matches
 		func(t Target, arch, plat, targ string) bool {
-			return len(targ) == 0 && len(plat) > 0 && len(arch) == 0 && t.Platform().Name() == plat
+			return len(targ) == 0 && len(plat) > 0 && len(arch) == 0 && targetPlatName(t) == plat
 		},
 
 		// If both `arch` and `plat` are supplied and match the target
 		func(t Target, arch, plat, targ string) bool {
-			return len(targ) == 0 && len(plat) > 0 && len(arch) > 0 && t.Platform().Name() == plat && t.Architecture().Name() == arch
+			return len(targ) == 0 && len(plat) > 0 && len(arch) > 0 && targetPlatName(t) == plat && targetArchName(t) == arch
 		},
 
 		// If both `arch` and `targ` are supplied and match the target
 		func(t Target, arch, plat, targ string) bool {
-			return len(plat) == 0 && len(targ) > 0 && len(arch) > 0 && t.Name() == targ && t.Architecture().Name() == arch
+			return len(plat) == 0 && len(targ) > 0 && len(arch) > 0 && t.Name() == targ && targetArchName(t) == arch
 		},
 
 		// If both `plat` and `targ` are supplied and match the target
 		func(t Target, arch, plat, targ string) bool {
-			return len(targ) > 0 && len(plat) > 0 && len(arch) == 0 && t.Name() == targ && t.Platform().Name() == plat
+			return len(targ) > 0 && len(plat) > 0 && len(arch) == 0 && t.Name() == targ && targetPlatName(t) == plat
 		},
 
 		// If all arguments are supplied and match the target
 		func(t Target, arch, plat, targ string) bool {
-			return len(targ) > 0 && len(plat) > 0 && len(arch) > 0 && t.Name() == targ && t.Platform().Name() == plat && t.Architecture().Name() == arch
+			return len(targ) > 0 && len(plat) > 0 && len(arch) > 0 && t.Name() == targ && targetPlatName(t) == plat && targetArchName(t) == arch
 		},
 	}
 
 	// Filter `targets` by input arguments `arch`, `plat` and/or `targ`
 	for _, t := range targets {
+		if t == nil {
+			continue
+		}
 		for _, c := range conditions {
 			if !c(t, arch, plat, targ) {
 				continue

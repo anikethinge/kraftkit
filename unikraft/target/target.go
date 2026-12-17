@@ -99,7 +99,19 @@ func NewTargetFromOptions(opts ...TargetOption) Target {
 }
 
 func (tc *TargetConfig) String() string {
-	return fmt.Sprintf("%s (%s/%s)", tc.name, tc.platform.String(), tc.architecture.String())
+	if tc == nil {
+		return ""
+	}
+
+	var platStr, archStr string
+	if tc.platform != nil {
+		platStr = tc.platform.String()
+	}
+	if tc.architecture != nil {
+		archStr = tc.architecture.String()
+	}
+
+	return fmt.Sprintf("%s (%s/%s)", tc.name, platStr, archStr)
 }
 
 func (tc *TargetConfig) Name() string {
@@ -159,20 +171,32 @@ func (tc *TargetConfig) IsUnpacked() bool {
 }
 
 func (tc *TargetConfig) KConfig() kconfig.KeyValueMap {
+	if tc == nil {
+		return kconfig.KeyValueMap{}
+	}
+
 	if tc.kconfig == nil {
 		tc.kconfig = kconfig.KeyValueMap{}
 	}
 
-	tc.kconfig.OverrideBy(tc.architecture.KConfig())
-	tc.kconfig.OverrideBy(tc.platform.KConfig())
+	if tc.architecture != nil {
+		tc.kconfig.OverrideBy(tc.architecture.KConfig())
+	}
+	if tc.platform != nil {
+		tc.kconfig.OverrideBy(tc.platform.KConfig())
+	}
 
 	return tc.kconfig
 }
 
 func (tc *TargetConfig) ConfigFilename() string {
+	if tc == nil {
+		return ""
+	}
+
 	var name string
 	if tc.kernel == "" {
-		name = fmt.Sprintf("%s_%s-%s", normalizedTargetName(tc.Name()), tc.platform.Name(), tc.architecture.Name())
+		name = fmt.Sprintf("%s_%s-%s", normalizedTargetName(tc.Name()), targetPlatName(tc), targetArchName(tc))
 	} else {
 		name = filepath.Base(tc.kernel)
 	}
@@ -193,6 +217,12 @@ func (tc *TargetConfig) PrintInfo(ctx context.Context) string {
 func KernelName(target TargetConfig) (string, error) {
 	if target.Name() == "" {
 		return "", fmt.Errorf("target name not set, cannot determine binary name")
+	}
+	if target.platform == nil || target.platform.Name() == "" {
+		return "", fmt.Errorf("target platform not set, cannot determine binary name")
+	}
+	if target.architecture == nil || target.architecture.Name() == "" {
+		return "", fmt.Errorf("target architecture not set, cannot determine binary name")
 	}
 
 	return fmt.Sprintf(
@@ -219,13 +249,34 @@ func KernelDbgName(target TargetConfig) (string, error) {
 func TargetPlatArchName(target Target) string {
 	return fmt.Sprintf(
 		"%s/%s",
-		target.Platform().Name(),
-		target.Architecture().Name(),
+		targetPlatName(target),
+		targetArchName(target),
 	)
+}
+
+func targetPlatName(t Target) string {
+	if t == nil || t.Platform() == nil {
+		return ""
+	}
+	return t.Platform().Name()
+}
+
+func targetArchName(t Target) string {
+	if t == nil || t.Architecture() == nil {
+		return ""
+	}
+	return t.Architecture().Name()
 }
 
 // MarshalYAML makes TargetConfig implement yaml.Marshaller
 func (tc TargetConfig) MarshalYAML() (interface{}, error) {
+	if tc.architecture == nil || tc.architecture.Name() == "" {
+		return nil, fmt.Errorf("architecture must be specified for all targets")
+	}
+	if tc.platform == nil || tc.platform.Name() == "" {
+		return nil, fmt.Errorf("platform must be specified for all targets")
+	}
+
 	ret := map[string]interface{}{
 		"architecture": tc.architecture.Name(),
 		"platform":     tc.platform.Name(),

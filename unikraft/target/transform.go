@@ -26,7 +26,7 @@ func TransformFromSchema(ctx context.Context, data interface{}) (interface{}, er
 
 	switch value := data.(type) {
 	case string:
-		split := strings.SplitN(value, "/", 2)
+		split := strings.Split(value, "/")
 
 		if len(split) != 2 {
 			return nil, fmt.Errorf("invalid target format: %s", value)
@@ -47,6 +47,11 @@ func TransformFromSchema(ctx context.Context, data interface{}) (interface{}, er
 		t.architecture = architecture.(arch.ArchitectureConfig)
 
 	case map[string]interface{}:
+		_, hasExplicitArch := value["arch"]
+		if !hasExplicitArch {
+			_, hasExplicitArch = value["architecture"]
+		}
+
 		for key, prop := range value {
 			switch key {
 			case "name":
@@ -70,15 +75,20 @@ func TransformFromSchema(ctx context.Context, data interface{}) (interface{}, er
 					return nil, fmt.Errorf("target 'platform' must be a string, got %T", prop)
 				}
 				if strings.Contains(p, "/") {
-					split := strings.SplitN(p, "/", 2)
+					split := strings.Split(p, "/")
+					if len(split) != 2 {
+						return nil, fmt.Errorf("invalid platform format: %s", p)
+					}
 					p = split[0]
 
-					architecture, err := arch.TransformFromSchema(ctx, split[1])
-					if err != nil {
-						return nil, err
-					}
+					if !hasExplicitArch {
+						architecture, err := arch.TransformFromSchema(ctx, split[1])
+						if err != nil {
+							return nil, err
+						}
 
-					t.architecture = architecture.(arch.ArchitectureConfig)
+						t.architecture = architecture.(arch.ArchitectureConfig)
+					}
 				}
 
 				platform, err := plat.TransformFromSchema(ctx, p)
@@ -101,6 +111,8 @@ func TransformFromSchema(ctx context.Context, data interface{}) (interface{}, er
 					t.kconfig, err = kconfig.NewKeyValueMapFromMap(tprop)
 				case []interface{}:
 					t.kconfig, err = kconfig.NewKeyValueMapFromSlice(tprop...)
+				default:
+					return nil, fmt.Errorf("target 'kconfig' must be a map or list, got %T", prop)
 				}
 				if err != nil {
 					return nil, err
@@ -115,7 +127,7 @@ func TransformFromSchema(ctx context.Context, data interface{}) (interface{}, er
 			}
 		}
 	default:
-		return data, fmt.Errorf("invalid type %T for target", data)
+		return nil, fmt.Errorf("invalid type %T for target", data)
 	}
 
 	if t.Architecture() == nil || t.Architecture().Name() == "" {
